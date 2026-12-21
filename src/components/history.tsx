@@ -1,3 +1,4 @@
+import Animated, { type SharedValue } from 'react-native-reanimated';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {
   Archive,
@@ -43,7 +44,7 @@ import { Glass, Primary, s, Tap, Txt, usePalette, inputColors } from './glass';
 import { Sheet } from './memories';
 import { Mascot } from './mascot';
 import { useHistoryActions } from './feedback';
-import { radius } from './tokens';
+import { radius, space } from './tokens';
 
 function daysAgo(timestamp: number, now: Date) {
   const d = new Date(timestamp);
@@ -75,6 +76,7 @@ type RowProps = {
   options: (item: ChatEntry) => void;
   change: (entry: ChatEntry, action: ChatAction) => void;
 };
+const historyIconSize = 21;
 const HistoryRow = memo(function HistoryRow({
   item,
   label,
@@ -91,7 +93,7 @@ const HistoryRow = memo(function HistoryRow({
   const pin = item.pinned ? 'unpin' : 'pin';
   const archive = item.archived ? 'unarchive' : 'archive';
   const Indicator = item.pinned ? Pin : item.archived ? Archive : MessageCircle;
-  const swipe = (action: ChatAction, close: () => void) => {
+  const swipe = (action: ChatAction, progress: SharedValue<number>, close: () => void) => {
     const Icon =
       action === 'pin'
         ? Pin
@@ -101,31 +103,34 @@ const HistoryRow = memo(function HistoryRow({
             ? Archive
             : ArchiveRestore;
     return (
-      <Tap
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
-        onPress={() => {
-          close();
-          change(item, action);
-        }}
-        style={[
-          s.center,
-          {
-            minWidth: 92,
-            maxWidth: '50%',
-            backgroundColor: p.tint,
-            borderRadius: radius.control,
-            gap: 4,
-            padding: 10,
-          },
-        ]}
-      >
-        <Icon color={p.accent} size={19} />
-        <Txt size={14} color={p.accent} weight={700}>
-          {action[0]!.toUpperCase() + action.slice(1)}
-        </Txt>
-      </Tap>
+      // Swipeable keeps both actions mounted. Fade from zero so their rounded
+      // edges cannot show through the closed row at fractional pixel positions.
+      <Animated.View style={{ opacity: progress, minWidth: 92, maxWidth: '50%' }}>
+        <Tap
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          onPress={() => {
+            close();
+            change(item, action);
+          }}
+          style={[
+            s.center,
+            {
+              flex: 1,
+              backgroundColor: p.tint,
+              borderRadius: radius.control,
+              gap: 4,
+              padding: 10,
+            },
+          ]}
+        >
+          <Icon color={p.accent} size={19} />
+          <Txt size={14} color={p.accent} weight={700}>
+            {action[0]!.toUpperCase() + action.slice(1)}
+          </Txt>
+        </Tap>
+      </Animated.View>
     );
   };
   const time =
@@ -146,18 +151,29 @@ const HistoryRow = memo(function HistoryRow({
           {label}
         </Txt>
       )}
+      {!editing && !label && (
+        <View
+          style={{
+            height: StyleSheet.hairlineWidth,
+            marginStart: historyIconSize + space.row,
+            backgroundColor: p.rule,
+          }}
+        />
+      )}
       <Swipeable
         key={editing ? 'select' : 'browse'}
         enabled={!editing}
         overshootLeft={false}
         overshootRight={false}
         renderLeftActions={
-          editing ? undefined : (_progress, _offset, methods) => swipe(pin, () => methods.close())
+          editing
+            ? undefined
+            : (progress, _offset, methods) => swipe(pin, progress, () => methods.close())
         }
         renderRightActions={
           editing
             ? undefined
-            : (_progress, _offset, methods) => swipe(archive, () => methods.close())
+            : (progress, _offset, methods) => swipe(archive, progress, () => methods.close())
         }
       >
         <View
@@ -165,12 +181,9 @@ const HistoryRow = memo(function HistoryRow({
             s.row,
             {
               gap: 0,
-              // The two swipe controls stay mounted underneath the moving row.
               backgroundColor: checked ? p.tint : p.base,
               marginVertical: editing ? 2 : 0,
               borderRadius: checked ? radius.control : 0,
-              borderBottomWidth: editing ? 0 : StyleSheet.hairlineWidth,
-              borderBottomColor: p.rule,
             },
           ]}
         >
@@ -209,7 +222,11 @@ const HistoryRow = memo(function HistoryRow({
                 {checked && <Check size={16} strokeWidth={3} color={p.base} />}
               </View>
             ) : (
-              <Indicator size={21} color={current ? p.accent : p.muted} strokeWidth={1.8} />
+              <Indicator
+                size={historyIconSize}
+                color={current ? p.accent : p.muted}
+                strokeWidth={1.8}
+              />
             )}
             <View style={[s.grow, { gap: 5, paddingRight: editing ? 10 : 0 }]}>
               <Txt numberOfLines={2} weight={600} size={16}>
