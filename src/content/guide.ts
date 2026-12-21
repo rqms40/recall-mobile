@@ -69,10 +69,10 @@ export const help = {
       'Tap the flag under a model reply, choose a reason and check the three details shown. Tap Send report to share them with the Recall team. You need internet for this step. Cancel to leave without sending. If delivery is unconfirmed, retry only if you want to. Delete message removes the exchange from your chat.',
     ],
     [
-      'Get help during the beta',
+      'Get help',
       'See ' +
         website +
-        '/support or use Send Beta Feedback in TestFlight or the developer contact on the Google Play listing. Include the build, phone model and steps using a sample. Leave out private notes, unedited screenshots and database files.',
+        '/support to contact the Recall team. Include the app version, phone model and steps using a sample. Leave out private notes, unedited screenshots and database files.',
     ],
   ],
 } as const;
@@ -133,7 +133,7 @@ export const privacy = {
       'Questions',
       'Contact the Recall team at ' +
         website +
-        '/support or use TestFlight feedback or the developer contact on Google Play. Describe your question without sending the contents of your library.',
+        '/support. Testers can also use the feedback option in TestFlight or Google Play. Describe your question without sending the contents of your library.',
     ],
   ],
 } as const;

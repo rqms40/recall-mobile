@@ -9,7 +9,11 @@ xcodebuild -version
 pod --version
 node --version
 export COCOAPODS_DISABLE_STATS=true
-export RECALL_RELEASE=beta
+case "${DISTRIBUTION:-internal}" in
+  internal) export RECALL_RELEASE=beta ;;
+  app-store) export RECALL_RELEASE=production ;;
+  *) echo "Unknown distribution scope"; exit 1 ;;
+esac
 npx --no-install expo prebuild --platform ios --no-install
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" ios/Recall/Info.plist
 (

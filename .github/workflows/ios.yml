@@ -7,8 +7,16 @@ on:
         description: Numeric iOS build number
         required: true
         type: string
+      distribution:
+        description: Distribution scope for the archive and optional signed IPA
+        type: choice
+        required: true
+        default: internal
+        options:
+          - internal
+          - app-store
       sign:
-        description: Request a separately approved, encrypted IPA for internal testing
+        description: Request a separately approved, encrypted IPA without uploading to Apple
         required: true
         default: false
         type: boolean
@@ -32,7 +40,7 @@ jobs:
     env:
       BUILD_NUMBER: ${{ inputs.build_number }}
       EXPO_NO_TELEMETRY: '1'
-      RECALL_RELEASE: beta
+      DISTRIBUTION: ${{ inputs.distribution }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,9 +80,11 @@ jobs:
       github.run_attempt == '1'
     runs-on: xcode-27
     timeout-minutes: 15
+    name: Sign (${{ inputs.distribution }})
     environment: ios-distribution
     env:
       BUILD_NUMBER: ${{ inputs.build_number }}
+      DISTRIBUTION: ${{ inputs.distribution }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

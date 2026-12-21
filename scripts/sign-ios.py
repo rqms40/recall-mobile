@@ -66,11 +66,13 @@ def validate_profile(profile):
     return identifier, team, hashlib.sha1(cert).hexdigest().upper()
 
 
-def options(profile_id, team, identity):
+def options(profile_id, team, identity, distribution="internal"):
+    if distribution not in ("internal", "app-store"):
+        raise SystemExit("Unknown distribution scope")
     return {
         "method": "app-store-connect",
         "destination": "export",
-        "testFlightInternalTestingOnly": True,
+        "testFlightInternalTestingOnly": distribution == "internal",
         "manageAppVersionAndBuildNumber": False,
         "signingStyle": "manual",
         "teamID": team,
@@ -98,7 +100,8 @@ def export(temp):
     if destination.exists():
         raise SystemExit("Refusing to overwrite an export")
     settings = temp / "ExportOptions.plist"
-    settings.write_bytes(plistlib.dumps(options(profile_id, team, identity)))
+    scope = os.environ.get("DISTRIBUTION", "internal")
+    settings.write_bytes(plistlib.dumps(options(profile_id, team, identity, scope)))
     installed = (
         Path.home()
         / "Library/Developer/Xcode/UserData/Provisioning Profiles"
@@ -187,7 +190,7 @@ def export(temp):
         )
         if len(list(destination.glob("*.ipa"))) != 1:
             raise SystemExit("Expected a single IPA")
-        print("Exported one IPA locally for internal testing")
+        print(f"Exported one {scope} IPA locally")
     finally:
         installed.unlink(missing_ok=True)
         try:
