@@ -3,17 +3,18 @@ import type { DownloadChoice } from '../ai/model-store';
 
 // Until the first keyboard layout, use the regular header and field size.
 export function compactComposer(viewport: number, keyboard: boolean, handsFree: boolean) {
-  // A header (58), wrapped controls (164), action hint (48), two lines
-  // of text (64) and insets (26) need 360 dp above the keyboard.
+  // A header (58), categories (102), actions (48), action hint (48), two lines
+  // of text (64) and insets (26) need about 350 dp above the keyboard.
   return keyboard && !handsFree && viewport > 0 && viewport < 360;
 }
 
-export function modeLayout(width: number, fontScale: number, compact: boolean) {
-  if (width / fontScale >= 264) return 'regular';
-  // Reserve 32 dp of side padding, 8 for the bar and 9 for the gaps.
-  // Give the longer Cancel and AI Chat labels a larger share on short screens.
-  if (compact && width >= 320 && (width - 49) / fontScale >= 204) return 'fitted';
-  return 'wrapped';
+// Place the menu above the draft when possible. On short screens let it
+// cover the draft, keeping the action row visible and the menu scrollable.
+export function modeMenuBottom(viewport: number, composer: number, gap: number, actions = 48) {
+  const aboveDraft = composer + gap + 6;
+  const aboveActions = actions + 8 + gap;
+  const menuSpace = 4 * 48 + 14 + 6;
+  return composer && viewport >= aboveDraft + menuSpace ? aboveDraft : aboveActions;
 }
 
 export function inlineReadiness(body: number, fontScale: number, keyboard: boolean) {
@@ -53,11 +54,12 @@ export function draftHeight(
   cue: number,
   fontScale: number,
   keyboard: boolean,
+  actions = 48,
 ) {
   const normal = Math.round(Math.min(164, 120 * fontScale));
   if (!available) return normal;
   const minimum = Math.max(48, Math.ceil(22 * fontScale) + 20);
-  // Both 7 dp insets, glass border and the space above and below the dock.
-  const remaining = Math.floor(available - controls - cue - 16 - 4 - (keyboard ? 6 : 12));
+  // The measured action row, both 7 dp insets, border and gaps above and below the dock.
+  const remaining = Math.floor(available - controls - cue - actions - 16 - 4 - (keyboard ? 6 : 12));
   return Math.max(minimum, Math.min(normal, remaining));
 }

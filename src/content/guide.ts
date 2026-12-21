@@ -6,15 +6,15 @@ export const help = {
   sections: [
     [
       'Save a detail',
-      'In Chat, tap Save and type “Mira lives in Alder Bay.” Choose People and Places, then tap the arrow. You’ll find the same note in both categories. Save works once, even for a note that ends in a question mark. Tap Cancel to keep your draft.',
+      'In Chat, tap the mode below your draft and choose Save once. Type “Mira lives in Alder Bay.” Choose People and Places, then tap the arrow. You’ll find one note in both categories. To keep typing without saving, reopen the menu and choose Cancel save.',
     ],
     [
       'Find the original',
-      'Tap Ask and try “Where does Mira live?” or “Saan nakatira si Mira?” Tap the source to open the note. Change the place once, then ask again. A missing match can mean the words or filters didn’t match. Try searching Memories for a name or a code.',
+      'Open the mode menu, choose Ask and try “Where does Mira live?” or “Saan nakatira si Mira?” Tap the source to open the note. Change the place once, then ask again. A missing match can mean the words or filters didn’t match. Try searching Memories for a name or a code.',
     ],
     [
       'Choose what Send does',
-      'Auto shows what Recall thinks you want to do. Read the hint before sending. Ask searches the current scope. Save keeps the next message. AI Chat uses a ready local model for conversation. Switch modes above the keyboard without losing your draft.',
+      'Tap the mode below your draft to switch without losing your text. Auto shows what will happen before you send. Ask searches the current scope. AI Chat uses a ready local model for conversation. Save once keeps the next message, even a question, then returns to your previous mode.',
     ],
     [
       'Try a conversation',
@@ -34,7 +34,7 @@ export const help = {
     ],
     [
       'Hands-free',
-      'Tap the headphones and review the prompt before starting. A transcript sends after five seconds. Tap Edit transcript to stop the countdown. With a screen reader, tap Send yourself. Memory changes need confirmation. Watch Mic on and Mic off. Interrupt pauses the conversation. Exit stops listening and playback.',
+      'Tap the headphones and review the prompt before starting. A transcript sends after five seconds. Edit transcript stops the countdown. Opening the mode menu pauses hands-free and keeps the draft for review. With a screen reader, tap Send yourself. Memory changes need confirmation. Watch Mic on and Mic off. Interrupt pauses the conversation. Exit stops listening and playback.',
     ],
     [
       'If speech isn’t available',

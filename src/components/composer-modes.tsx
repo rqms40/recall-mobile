@@ -1,94 +1,175 @@
-import { useState } from 'react';
-import { Keyboard, View, Switch, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  BackHandler,
+  ScrollView,
+  StyleSheet,
+  Keyboard,
+  View,
+  Switch,
+  useWindowDimensions,
+} from 'react-native';
 import { router } from 'expo-router';
-import { ChevronRight } from 'lucide-react-native';
+import { Bookmark, Check, ChevronDown, ChevronRight } from 'lucide-react-native';
 import { s, Tap, Txt, usePalette } from './glass';
-import { radius } from './tokens';
 import type { Composer, Control } from '../domain/composer';
 import { modes, type ProviderStatus } from '../ai/mode';
 import { readinessLabel } from '../ai/provider';
 import { modelFor } from '../ai/local-model';
 import { useSession } from '../storage/context';
 import { Mascot } from './mascot';
-import { compactStatus, modeLayout } from './composer-layout';
+import { compactStatus } from './composer-layout';
 import type { Pose } from '../domain/companion';
 
-const controls: [Control, string][] = [
-  ['auto', 'Auto'],
-  ['ask', 'Ask'],
-  ['save', 'Save'],
-  ['ai', 'AI Chat'],
-];
-const fitted = { auto: '20%', ask: '18%', save: '28%', ai: '30%' } as const;
-export function ModeBar({
+const modeNames = { auto: 'Auto', ask: 'Ask', ai: 'AI Chat', save: 'Save once' };
+const controls: Control[] = ['auto', 'ask', 'ai', 'save'];
+
+// Move the screen reader independently of text-input focus. Let the native
+// accessibility tree include the newly visible control before focusing it.
+function focusForReader(target: React.RefObject<React.ComponentRef<typeof Tap> | null>) {
+  const frame = requestAnimationFrame(() => {
+    if (target.current) AccessibilityInfo.sendAccessibilityEvent(target.current, 'focus');
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
+export function ModeButton({
   state,
-  select,
-  compact = false,
+  open,
+  expanded,
 }: {
   state: Composer;
-  select: (next: Control) => void;
-  compact?: boolean;
+  open: () => void;
+  expanded: boolean;
 }) {
   const p = usePalette();
-  const { width, fontScale } = useWindowDimensions();
-  const layout = modeLayout(width, fontScale, compact);
-  const active = state.saving ? 'save' : state.mode;
+  const label = modeNames[state.saving ? 'save' : state.mode];
+  const button = useRef<React.ComponentRef<typeof Tap>>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const closed = wasOpen.current && !expanded;
+    wasOpen.current = expanded;
+    if (closed && p.reader) return focusForReader(button);
+  }, [expanded, p.reader]);
   return (
-    <View
-      style={[
-        s.row,
-        {
-          gap: 3,
-          flexWrap: 'wrap',
-          padding: 3,
-          backgroundColor: p.panel,
-          borderColor: p.edge,
-          borderWidth: 1,
-          borderRadius: radius.card,
-          marginBottom: 6,
-        },
-      ]}
+    <Tap
+      ref={button}
+      accessibilityLabel={'Mode, ' + label}
+      accessibilityHint="Opens the menu of actions for your next message."
+      accessibilityState={{ expanded }}
+      onPress={open}
+      style={[s.row, { minHeight: 48, minWidth: 48, flexShrink: 1, gap: 4, paddingHorizontal: 6 }]}
     >
-      {controls.map(([key, name]) => {
-        const selected = active === key;
-        return (
-          <Tap
-            key={key}
-            accessibilityLabel={
-              key === 'save' ? (selected ? 'Cancel Save' : 'Save next message') : name
-            }
-            accessibilityState={{ selected }}
-            onPress={() => select(key)}
-            style={[
-              s.center,
-              {
-                flexGrow: 1,
-                flexBasis:
-                  layout === 'wrapped'
-                    ? '46%'
-                    : layout === 'fitted'
-                      ? fitted[key]
-                      : key === 'ai'
-                        ? '26%'
-                        : '21%',
-                minHeight: 48,
-                backgroundColor: selected ? p.tint : undefined,
-                borderRadius: radius.control,
-                paddingHorizontal: 2,
-              },
-            ]}
+      <Txt weight={700} color={p.accent} style={{ flexShrink: 1 }}>
+        {label}
+      </Txt>
+      <ChevronDown size={17} color={p.accent} />
+    </Tap>
+  );
+}
+
+// Keep the picker in the same native window as the draft so opening it
+// doesn't take input focus or move the keyboard.
+export function ModeMenu({
+  state,
+  select,
+  close,
+  bottom,
+}: {
+  state: Composer;
+  select: (choice: Control) => void;
+  close: () => void;
+  bottom: number;
+}) {
+  const p = usePalette();
+  const { fontScale } = useWindowDimensions();
+  const current = useRef<React.ComponentRef<typeof Tap>>(null);
+  useEffect(() => {
+    if (p.reader) return focusForReader(current);
+  }, [p.reader]);
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      close();
+      return true;
+    });
+    return () => back.remove();
+  }, [close]);
+
+  return (
+    <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={close}>
+      <Tap
+        style={[StyleSheet.absoluteFill, { backgroundColor: p.dark ? '#00000042' : '#12213D14' }]}
+        accessibilityLabel="Close mode menu"
+        onPress={close}
+      />
+      <View
+        pointerEvents="box-none"
+        style={{
+          flex: 1,
+          justifyContent: 'flex-end',
+          paddingTop: 6,
+          marginBottom: bottom,
+          marginHorizontal: 20,
+        }}
+      >
+        <View
+          style={{
+            width: Math.max(220, 176 * fontScale),
+            maxWidth: '100%',
+            flexShrink: 1,
+            borderRadius: 24,
+            backgroundColor: p.solid,
+            borderColor: p.edge,
+            borderWidth: 1,
+            boxShadow: p.dark ? '0 6px 22px #00000050' : '0 6px 22px #142F5626',
+          }}
+        >
+          <ScrollView
+            style={{ borderRadius: 24 }}
+            contentContainerStyle={{ padding: 6 }}
+            keyboardShouldPersistTaps="always"
+            alwaysBounceVertical={false}
           >
-            <Txt
-              color={selected ? p.accent : p.muted}
-              weight={selected ? 700 : 600}
-              size={14}
-              style={{ textAlign: 'center' }}
-            >
-              {key === 'save' && selected ? 'Cancel' : name}
-            </Txt>
-          </Tap>
-        );
-      })}
+            {controls.map((choice) => {
+              const selected = choice === (state.saving ? 'save' : state.mode);
+              const label = choice === 'save' && selected ? 'Cancel save' : modeNames[choice];
+              return (
+                <Tap
+                  key={choice}
+                  ref={selected ? current : undefined}
+                  accessibilityLabel={label}
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    close();
+                    if (!selected || choice === 'save') select(choice);
+                  }}
+                  style={[
+                    s.row,
+                    {
+                      minHeight: 48,
+                      paddingHorizontal: 14,
+                      paddingVertical: 6,
+                      borderTopWidth: choice === 'save' ? 1 : 0,
+                      borderTopColor: p.rule,
+                    },
+                  ]}
+                >
+                  <View style={{ width: 20 }}>
+                    {selected ? (
+                      <Check color={p.accent} size={20} />
+                    ) : choice === 'save' ? (
+                      <Bookmark color={p.muted} size={19} />
+                    ) : null}
+                  </View>
+                  <Txt weight={selected ? 700 : 500} style={s.grow}>
+                    {label}
+                  </Txt>
+                </Tap>
+              );
+            })}
+          </ScrollView>
+        </View>
+      </View>
     </View>
   );
 }

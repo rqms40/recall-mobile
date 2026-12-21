@@ -44,8 +44,8 @@ import {
   type Proposal,
 } from '../domain/conversation';
 import { beginComposer, actionFor, switchMode, type Control } from '../domain/composer';
-import { ChatReadiness, ModeBar, ChatWelcome } from './composer-modes';
-import { compactComposer, draftHeight, inlineReadiness } from './composer-layout';
+import { ChatReadiness, ModeButton, ModeMenu, ChatWelcome } from './composer-modes';
+import { compactComposer, draftHeight, inlineReadiness, modeMenuBottom } from './composer-layout';
 import { ConfirmSave, type SaveRequest } from './confirm-save';
 import { ReportReply } from './report-reply';
 import type { ModelKind } from '../ai/provider';
@@ -65,6 +65,11 @@ import { CategoryChips } from './category-chips';
 import { fact, factTitle } from '../domain/facts';
 import { classify, saveCategorized, type Category, type Memory, type Turn } from '../domain/memory';
 import { reaction, type Pose, type Cue } from '../domain/companion';
+
+// Reserve two bordered circles even when Jump to latest is hidden.
+const headerGap = 6;
+const headerActions = { gap: headerGap, minWidth: 2 * (s.round.width + 2) + headerGap };
+
 type Props = ReturnType<typeof useAssistant> & {
   title?: string;
   history: () => void;
@@ -134,6 +139,10 @@ export function Chat({
   const stopVoice = voice.stop;
   const [focused, focus] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const [composerHeight, setComposerHeight] = useState(0);
+  const [actionHeight, setActionHeight] = useState(48);
   // Measure outside the header so hiding it cannot change its own breakpoint.
   const [viewport, setViewport] = useState(0);
   const [body, setBody] = useState(0);
@@ -143,7 +152,10 @@ export function Chat({
   const compact = compactComposer(viewport, keyboardVisible, voice.active);
   useEffect(() => {
     const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
-    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardVisible(false);
+      setMenuOpen(false);
+    });
     return () => {
       shown.remove();
       hidden.remove();
@@ -187,6 +199,7 @@ export function Chat({
   const buttonLabel = proposal ? 'Send reply' : reviewSave ? 'Review save' : next.label;
   const detail = useMemo(() => (action === 'save' ? fact(trimmed) : undefined), [action, trimmed]);
   const revoke = useCallback(() => {
+    setMenuOpen(false);
     setControl((old) => (old.access ? { ...old, access: false } : old));
     setDraft(undefined);
     confirm(undefined);
@@ -216,6 +229,16 @@ export function Chat({
     },
     [interrupt],
   );
+  function pauseVoiceInput() {
+    voice.pauseForInput();
+    if (voice.active && pending) stop();
+  }
+  function openMenu() {
+    // Stop voice work before covering the microphone and review controls.
+    // Merely inspecting the choices must leave a typed reply running.
+    pauseVoiceInput();
+    setMenuOpen(true);
+  }
   function selectMode(choice: Control) {
     const next = switchMode(control, choice);
     if (
@@ -468,9 +491,15 @@ export function Chat({
     draftCleared.current = false;
     setValue(text);
   }
+  const bottomGap = keyboardVisible ? 6 : 12;
   const showCue = hasText || saveNext || (focused && keyboardVisible && !ai);
   const jumpButton = jump && (
     <Circle icon={ArrowDownToLine} label="Jump to latest" press={jump.press} />
+  );
+  const hideKeyboard = compact && (
+    <Tap style={s.round} accessibilityLabel="Hide keyboard" onPress={Keyboard.dismiss}>
+      <KeyboardOff color={p.accent} size={22} />
+    </Tap>
   );
   const CueIcon =
     action === 'ask'
@@ -486,10 +515,21 @@ export function Chat({
     <Screen
       title={voice.active ? 'Hands-free' : (title ?? 'Recall')}
       onViewport={setViewport}
+      overlay={
+        menuOpen &&
+        !proposal && (
+          <ModeMenu
+            state={control}
+            select={selectMode}
+            close={closeMenu}
+            bottom={modeMenuBottom(viewport, composerHeight, bottomGap, actionHeight)}
+          />
+        )
+      }
       hideHeader={compact}
       hero={!last}
       left={
-        <View style={[s.row, { gap: 6 }]}>
+        <View style={[s.row, voice.active ? { gap: headerGap } : headerActions]}>
           <Circle
             icon={History}
             label="Chat history"
@@ -517,7 +557,7 @@ export function Chat({
             </Txt>
           </Tap>
         ) : (
-          <View style={[s.row, { gap: 6 }]}>
+          <View style={[s.row, headerActions, { justifyContent: 'flex-end' }]}>
             <Circle icon={Headphones} label="Start hands-free" press={startHandsFree} />
             <Circle icon={SquarePen} label="New chat" press={fresh} />
           </View>
@@ -625,7 +665,7 @@ export function Chat({
             pose={pose}
           />
         )}
-        <View style={{ flexShrink: 1, paddingTop: 4, paddingBottom: keyboardVisible ? 6 : 12 }}>
+        <View style={{ flexShrink: 1, paddingTop: 4, paddingBottom: bottomGap }}>
           <ScrollView
             style={{ flexGrow: 0, flexShrink: 1 }}
             keyboardShouldPersistTaps="handled"
@@ -648,7 +688,6 @@ export function Chat({
                   stop();
                 }}
               />
-              {!proposal && compact && <ModeBar compact state={control} select={selectMode} />}
               {!proposal && ai && (
                 <ChatReadiness
                   access={access}
@@ -657,7 +696,6 @@ export function Chat({
                   inline={inlineReadiness(body, fontScale, keyboardVisible)}
                 />
               )}
-              {!proposal && !compact && <ModeBar state={control} select={selectMode} />}
               {saveNext && !proposal && <CategoryChips selected={selected} onChange={setChosen} />}
             </View>
           </ScrollView>
@@ -665,12 +703,21 @@ export function Chat({
             style={{ paddingHorizontal: 16 }}
             onLayout={(e) => setCue(e.nativeEvent.layout.height)}
           >
-            {compact && !showCue && jumpButton && <View style={s.row}>{jumpButton}</View>}
+            {compact && !showCue && (
+              <View style={s.row}>
+                {hideKeyboard}
+                {jumpButton}
+              </View>
+            )}
             {showCue && (
               <View
-                style={[s.row, { minHeight: 48, paddingLeft: compact && jump ? 0 : 12, gap: 7 }]}
+                style={[
+                  s.row,
+                  { minHeight: 48, paddingLeft: compact ? 0 : 12, gap: compact ? 2 : 7 },
+                ]}
               >
-                {compact && jumpButton ? jumpButton : <CueIcon size={16} color={p.accent} />}
+                {compact ? hideKeyboard : <CueIcon size={16} color={p.accent} />}
+                {compact && jumpButton}
                 <Txt
                   accessibilityLiveRegion="polite"
                   weight={600}
@@ -719,118 +766,122 @@ export function Chat({
               </View>
             )}
           </View>
-          <Glass
-            control
-            r={29}
-            style={[
-              s.row,
-              {
-                gap: 5,
+          <View onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}>
+            <Glass
+              control
+              r={27}
+              style={{
                 marginHorizontal: 16,
                 padding: 7,
                 boxShadow: shadow.floating,
                 borderColor: focused ? p.accent : p.edge,
-                alignItems: 'flex-end',
-              },
-            ]}
-          >
-            <Tap
-              style={s.round}
-              onPress={
-                compact
-                  ? Keyboard.dismiss
-                  : () => {
-                      stopVoice();
-                      create();
-                    }
-              }
-              accessibilityLabel={compact ? 'Hide keyboard' : 'Add memory'}
-            >
-              {compact ? (
-                <KeyboardOff color={p.accent} size={22} />
-              ) : (
-                <Plus color={p.accent} size={25} />
-              )}
-            </Tap>
-            <TextInput
-              ref={input}
-              editable={!voice.listening}
-              style={[
-                s.field,
-                s.grow,
-                {
-                  color: p.ink,
-                  minHeight: 48,
-                  maxHeight: draftHeight(body, tools, cue, fontScale, keyboardVisible),
-                  paddingVertical: 10,
-                  textAlignVertical: 'center',
-                },
-              ]}
-              placeholder={
-                proposal
-                  ? 'Yes, no, or add a detail…'
-                  : spoken === 'confirm'
-                    ? 'Check transcript and review save'
-                    : voice.dictated
-                      ? 'Check transcript · ' + buttonLabel
-                      : saveNext
-                        ? 'Save a memory…'
-                        : ai
-                          ? 'Message Recall…'
-                          : control.mode === 'ask'
-                            ? 'Search memories…'
-                            : 'Ask or remember…'
-              }
-              accessibilityLabel={proposal ? 'Reply to proposal' : 'Ask or remember'}
-              placeholderTextColor={p.muted}
-              {...inputColors(p)}
-              onFocus={() => {
-                if (voice.active) {
-                  voice.loop.edit();
-                  if (['thinking', 'speaking', 'quiet'].includes(voice.step.phase)) {
-                    voice.hold();
-                    stop();
-                  }
-                }
-                focus(true);
               }}
-              onBlur={() => focus(false)}
-              value={value}
-              onChangeText={change}
-              multiline
-              maxLength={1500}
-              importantForAutofill="no"
-              autoComplete="off"
-              autoCorrect={false}
-              spellCheck={false}
-              returnKeyType="default"
-              submitBehavior="newline"
-            />
-            {!proposal && !voice.active && !pending && !voice.listening && (
-              <Tap
-                style={s.round}
-                accessibilityLabel="Dictate"
-                accessibilityHint="Adds text for you to review before sending."
-                onPress={() => {
-                  clear();
-                  draftCleared.current = false;
-                  voice.dictate();
-                }}
-              >
-                <Mic color={p.accent} size={22} />
-              </Tap>
-            )}
-            <Tap
-              disabled={!enabled}
-              accessibilityLabel={hasText ? buttonLabel : 'Send message'}
-              accessibilityState={{ disabled: !enabled }}
-              onPress={send}
             >
-              <Animated.View style={[s.round, button]}>
-                <ArrowUp color="white" size={24} strokeWidth={2.5} />
-              </Animated.View>
-            </Tap>
-          </Glass>
+              <TextInput
+                ref={input}
+                editable={!voice.listening}
+                style={[
+                  s.field,
+                  {
+                    color: p.ink,
+                    minHeight: 48,
+                    maxHeight: draftHeight(
+                      body,
+                      tools,
+                      cue,
+                      fontScale,
+                      keyboardVisible,
+                      actionHeight,
+                    ),
+                    paddingVertical: 10,
+                    paddingHorizontal: 13,
+                    textAlignVertical: 'center',
+                  },
+                ]}
+                placeholder={
+                  proposal
+                    ? 'Yes, no, or add a detail…'
+                    : spoken === 'confirm'
+                      ? 'Check transcript and review save'
+                      : voice.dictated
+                        ? 'Check transcript · ' + buttonLabel
+                        : saveNext
+                          ? 'Save a memory…'
+                          : ai
+                            ? 'Message Recall…'
+                            : control.mode === 'ask'
+                              ? 'Search memories…'
+                              : 'Ask or remember…'
+                }
+                accessibilityLabel={proposal ? 'Reply to proposal' : 'Ask or remember'}
+                placeholderTextColor={p.muted}
+                {...inputColors(p)}
+                onFocus={() => {
+                  if (voice.active) pauseVoiceInput();
+                  focus(true);
+                }}
+                onBlur={() => focus(false)}
+                value={value}
+                onChangeText={change}
+                multiline
+                maxLength={1500}
+                importantForAutofill="no"
+                autoComplete="off"
+                autoCorrect={false}
+                spellCheck={false}
+                returnKeyType="default"
+                submitBehavior="newline"
+              />
+              <View
+                style={[s.row, { gap: 2 }]}
+                onLayout={(e) => setActionHeight(e.nativeEvent.layout.height)}
+              >
+                <Tap
+                  style={s.round}
+                  onPress={() => {
+                    stopVoice();
+                    create();
+                  }}
+                  accessibilityLabel="Add memory"
+                >
+                  <View
+                    style={[
+                      s.center,
+                      { backgroundColor: p.tint, width: 38, height: 38, borderRadius: 19 },
+                    ]}
+                  >
+                    <Plus color={p.accent} size={25} />
+                  </View>
+                </Tap>
+                {!proposal && <ModeButton state={control} expanded={menuOpen} open={openMenu} />}
+                <View style={s.grow} />
+                {!proposal && !voice.active && !pending && !voice.listening && (
+                  <Tap
+                    style={s.round}
+                    accessibilityLabel="Dictate"
+                    accessibilityHint="Adds text for you to review before sending."
+                    onPress={() => {
+                      clear();
+                      draftCleared.current = false;
+                      voice.dictate();
+                    }}
+                  >
+                    <Mic color={p.accent} size={22} />
+                  </Tap>
+                )}
+                <Tap
+                  disabled={!enabled}
+                  accessibilityLabel={hasText ? buttonLabel : 'Send message'}
+                  accessibilityState={{ disabled: !enabled }}
+                  onPress={send}
+                >
+                  <Animated.View style={[s.round, button]}>
+                    <ArrowUp color="white" size={24} strokeWidth={2.5} />
+                  </Animated.View>
+                </Tap>
+              </View>
+            </Glass>
+          </View>
         </View>
       </View>
     </Screen>

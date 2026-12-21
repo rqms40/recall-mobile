@@ -51,6 +51,10 @@ export function useVoice(
     awaiting.current = undefined;
     loop.hold();
   }, [loop]);
+  function pauseForInput() {
+    awaiting.current = undefined;
+    loop.pauseForInput();
+  }
   useLayoutEffect(() => loop.connect(), [loop]);
   useEffect(
     () =>
@@ -156,6 +160,7 @@ export function useVoice(
     read,
     stop,
     hold,
+    pauseForInput,
     dictate,
     listening,
     dictated,

@@ -9,7 +9,6 @@ import {
   useColorScheme,
   View,
   type TextProps,
-  type PressableProps,
   type ViewStyle,
   type StyleProp,
 } from 'react-native';
@@ -175,7 +174,9 @@ export function Txt({
 export function Tap({
   style,
   ...other
-}: Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle> }) {
+}: Omit<React.ComponentPropsWithRef<typeof Pressable>, 'style'> & {
+  style?: StyleProp<ViewStyle>;
+}) {
   return (
     <Pressable
       accessibilityRole="button"

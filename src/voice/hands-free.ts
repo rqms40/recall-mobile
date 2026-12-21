@@ -76,6 +76,12 @@ export class HandsFree {
   reviewing() {
     return this.step.phase === 'review' || this.step.phase === 'editing';
   }
+  // The composer or its menu has the user's attention. Revoke the exact
+  // countdown but keep transcript review in force even after a replacement.
+  pauseForInput() {
+    if (this.reviewing()) this.edit();
+    else this.hold();
+  }
   hold = () => {
     if (this.step.phase !== 'off') this.set({ phase: 'hold' });
     this.session.stop();

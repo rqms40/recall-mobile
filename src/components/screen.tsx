@@ -11,6 +11,7 @@ export function Screen({
   hero = false,
   hideHeader = false,
   onViewport,
+  overlay,
 }: {
   hero?: boolean;
   hideHeader?: boolean;
@@ -19,6 +20,7 @@ export function Screen({
   left?: ReactNode;
   right?: ReactNode;
   children: ReactNode;
+  overlay?: ReactNode;
 }) {
   const { top, bottom } = useSafeAreaInsets();
   const ios = Platform.OS === 'ios';
@@ -29,25 +31,37 @@ export function Screen({
       <Sky hero={hero} />
       <KeyboardAvoidingView behavior={ios ? 'padding' : 'height'} style={s.grow}>
         <View
-          style={[s.grow, { paddingTop: top + 6 }]}
-          onLayout={onViewport && ((e) => onViewport(e.nativeEvent.layout.height - top - 6))}
+          style={[s.grow, { marginTop: top + 6 }]}
+          onLayout={onViewport && ((e) => onViewport(e.nativeEvent.layout.height))}
         >
-          {!hideHeader && (
-            <View style={[s.spread, s.pad, { minHeight: 52, marginBottom: 6 }]}>
-              {left}
-              <Txt
-                size={left ? 20 : 29}
-                numberOfLines={left ? 1 : 2}
-                weight={700}
-                accessibilityRole="header"
-                style={{ letterSpacing: -0.8, flexShrink: 1 }}
+          {/* Keep the native parent mounted when the overlay changes accessibility.
+              Reparenting the focused draft dismisses the Android keyboard. */}
+          <View
+            collapsable={false}
+            style={s.grow}
+            importantForAccessibility={overlay ? 'no-hide-descendants' : 'auto'}
+            accessibilityElementsHidden={!!overlay}
+          >
+            {!hideHeader && (
+              <View
+                style={[s.spread, s.pad, !!left && { gap: 4 }, { minHeight: 52, marginBottom: 6 }]}
               >
-                {title}
-              </Txt>
-              {right}
-            </View>
-          )}
-          {children}
+                {left}
+                <Txt
+                  size={left ? 20 : 29}
+                  numberOfLines={left ? 1 : 2}
+                  weight={700}
+                  accessibilityRole="header"
+                  style={{ letterSpacing: -0.8, flexShrink: 1 }}
+                >
+                  {title}
+                </Txt>
+                {right}
+              </View>
+            )}
+            {children}
+          </View>
+          {overlay}
         </View>
       </KeyboardAvoidingView>
     </View>
