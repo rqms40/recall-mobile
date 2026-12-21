@@ -56,8 +56,12 @@ export function Sheet({
   close,
   children,
   scroll = true,
+  action,
+  done,
 }: {
   scroll?: boolean;
+  action?: React.ReactNode;
+  done?: React.ReactNode;
   title: string;
   close: () => void;
   children: React.ReactNode;
@@ -78,7 +82,8 @@ export function Sheet({
             <Txt style={s.grow} accessibilityRole="header" weight={700} size={25}>
               {title}
             </Txt>
-            <Circle label="Close" icon={X} press={close} />
+            {action}
+            {done ?? <Circle label="Close" icon={X} press={close} />}
           </View>
           {scroll ? (
             <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">

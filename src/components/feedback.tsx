@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { Platform, View } from 'react-native';
-import { RotateCcw } from 'lucide-react-native';
+import { Platform, View, useWindowDimensions } from 'react-native';
+import { RotateCcw, X } from 'lucide-react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { selectionAsync } from 'expo-haptics';
 import { secondsLeft, type Notice } from '../domain/feedback';
@@ -44,6 +44,8 @@ function Countdown({ item }: { item: Notice }) {
 export function useFeedback() {
   const { manager, item } = useNotices();
   const p = usePalette();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = !!item?.undo && (width - 40) / fontScale < 318;
   const [visible, setVisible] = useState(false);
   useFocusEffect(
     useCallback(() => {
@@ -66,6 +68,8 @@ export function useFeedback() {
             borderRadius: radius.control,
             backgroundColor: p.ink,
             paddingLeft: 16,
+            gap: 4,
+            flexWrap: 'wrap',
             paddingRight: 8,
             minHeight: 48,
           },
@@ -77,7 +81,10 @@ export function useFeedback() {
           color={p.base}
           accessibilityLabel={item.message + (item.undo ? '. Undo available.' : '')}
           accessibilityLiveRegion="polite"
-          style={[s.grow, { paddingVertical: 12 }]}
+          style={[
+            stacked ? { width: '100%' } : s.grow,
+            { paddingTop: 12, paddingBottom: stacked ? 0 : 12 },
+          ]}
         >
           {item.message}
         </Txt>
@@ -85,12 +92,20 @@ export function useFeedback() {
           <Tap
             accessibilityLabel="Undo"
             onPress={() => manager.reverse(item.undo)}
-            style={[s.row, { minHeight: 48, gap: 6, paddingHorizontal: 10 }]}
+            style={[s.row, { minHeight: 48, gap: 6, paddingHorizontal: stacked ? 0 : 8 }]}
           >
             <RotateCcw color={p.base} size={16} />
             <Countdown item={item} />
           </Tap>
         )}
+        <Tap
+          accessibilityLabel="Dismiss notification"
+          accessibilityHint={item.undo ? 'Ends the option to undo.' : undefined}
+          onPress={() => manager.dismiss(item)}
+          style={[s.round, { marginLeft: 'auto' }]}
+        >
+          <X size={19} color={p.base} />
+        </Tap>
       </View>
     </Animated.View>
   );
@@ -142,7 +157,15 @@ export function useHistoryActions() {
       const undo = action?.undo;
       if (!saved || !undo) return;
       void selectionAsync().catch(() => {});
-      show(target.turn ? 'Message deleted' : 'Chat deleted', () => {
+      const message =
+        'chats' in target
+          ? target.chats.length === 1
+            ? 'Chat deleted'
+            : target.chats.length + ' chats deleted'
+          : target.turn
+            ? 'Message deleted'
+            : 'Chat deleted';
+      show(message, () => {
         let changed = false;
         return (
           commit((latest) => {

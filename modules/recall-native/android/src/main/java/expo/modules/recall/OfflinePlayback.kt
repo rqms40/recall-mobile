@@ -34,8 +34,10 @@ internal class OfflinePlayback(private val context: Context, private val signal:
   }.getOrDefault(emptyList())
 
   private fun flush() {
+    val preferred = if (ready) runCatching { engine?.defaultVoice?.name }.getOrNull() else null
     val options = if (!ready) emptyList() else voicesNow().map {
-      mapOf("id" to it.name, "label" to it.name, "language" to it.locale.toLanguageTag(), "offline" to true)
+      mapOf("id" to it.name, "label" to it.name, "language" to it.locale.toLanguageTag(), "offline" to true,
+        "quality" to it.quality, "preferred" to (it.name == preferred))
     }
     val listeners = waiting.toList()
     waiting.clear()
@@ -73,7 +75,10 @@ internal class OfflinePlayback(private val context: Context, private val signal:
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
       request = id
-      content = text
+      // Read lists as clauses. Keep the displayed answer and all its facts intact.
+      content = text.replace(Regex("(?m)^[ \t]*•[ \t]+"), "")
+        .replace(Regex("(?<=[\\p{L}\\p{N}])[ \t]*\\n+"), ". ")
+        .replace(Regex("\\s+"), " ").trim()
       paused = false
       if (speak(0)) "ready" else "unavailable"
     } catch (_: Exception) { "unavailable" }
@@ -88,8 +93,11 @@ internal class OfflinePlayback(private val context: Context, private val signal:
     end = minOf(content.length, position + 185)
     if (end < content.length) {
       val chunk = content.substring(position, end)
-      val split = chunk.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
-      val stop = if (split >= 0) split else chunk.indexOfLast { it.isWhitespace() }
+      // Prefer a sentence or phrase boundary, never the dot in e.g. 3.14.
+      val spaces = chunk.indices.reversed().filter { it > 0 && chunk[it].isWhitespace() }
+      val stop = spaces.firstOrNull { chunk[it - 1] in ".!?" }
+        ?: spaces.firstOrNull { it > 65 && chunk[it - 1] in ",;:—" }
+        ?: spaces.firstOrNull() ?: -1
       if (stop > 0) end = position + stop + 1
       if (content[end-1].isHighSurrogate()) end--
     }

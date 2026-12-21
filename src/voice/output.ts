@@ -5,7 +5,14 @@ import { sourceIds, type Library, type Memory, type Turn } from '../domain/memor
 import { voiceId, type Language, type SpeechLanguage } from './preferences.ts';
 export { voiceDefaults } from './preferences.ts';
 
-export type InstalledVoice = { id: string; label: string; language: string; offline: boolean };
+export type InstalledVoice = {
+  id: string;
+  label: string;
+  language: string;
+  offline: boolean;
+  quality?: number;
+  preferred?: boolean;
+};
 export function languageFor(text: string, choice: Language = 'auto'): SpeechLanguage {
   if (choice === 'english') return 'en';
   if (choice !== 'auto') return 'fil';
@@ -44,9 +51,19 @@ export function chooseVoice(
   const matches = availableVoices(voices, language);
   if (id) return matches.find((v) => v.id === id);
   const preferred = language === 'fil' ? 'fil-ph' : inputLanguage('english', locale).toLowerCase();
-  return (
-    matches.find((v) => v.language.replace('_', '-').toLowerCase() === preferred) ?? matches[0]
-  );
+  // Android can list a generic language alias alongside several installed
+  // voices. Keep the requested accent, then rank by engine quality and default.
+  const rank = (v: InstalledVoice) => {
+    const localeMatch = v.language.replace('_', '-').toLowerCase() === preferred;
+    const quality = Math.min(500, Math.max(0, v.quality ?? 0));
+    return (
+      Number(localeMatch) * 10000 +
+      quality * 4 +
+      Number(!/-language$/i.test(v.id)) * 2 +
+      Number(!!v.preferred)
+    );
+  };
+  return matches.sort((a, b) => rank(b) - rank(a))[0];
 }
 export function appendTranscript(draft: string, result: string) {
   const add = result.trim();

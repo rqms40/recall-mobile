@@ -30,7 +30,7 @@ export const help = {
     ],
     [
       'Listen or dictate',
-      'Tap the speaker on a finished reply to listen. Pause, resume, stop or replay it. In Settings → Voice, choose the language, installed voice and rate. Play replies to voice questions starts off. Tap Dictate, allow access if you want to speak, check the transcript and tap Send. You can always type.',
+      'Tap the speaker on a finished reply to listen. Pause, resume, stop or replay it. In Settings → Voice, choose the language, installed voice and rate. Tap the speaker by a language to preview it without using the microphone. Play replies to voice questions starts off. Tap Dictate, allow access if you want to speak, check the transcript and tap Send. You can always type.',
     ],
     [
       'Hands-free',
@@ -54,11 +54,11 @@ export const help = {
     ],
     [
       'Organize chats',
-      'Tap the clock in Chat. Open the menu beside a conversation to rename, pin, archive or delete it. Pinned chats appear first. Archive hides a chat from the active list. Search Archived to open or unarchive it. Deleting a message or chat keeps saved memories.',
+      'Tap the clock in Chat. Open the menu beside a conversation to rename, pin, archive or delete it. Pinned chats appear first. Archive hides a chat from the active list. Search Archived to open or unarchive it. Tap Select, check the chats you want, then choose Archive or Delete. Select all applies to the current search and tab. Deleting chats keeps saved memories.',
     ],
     [
       'Undo or erase',
-      'Deleting a memory removes linked messages, including archived ones. Tap Undo while the countdown is visible. A new action, leaving the app or locking it can end the offer. Settings lets you remove samples or clear chat history. Delete all data is permanent.',
+      'Deleting a memory removes linked messages, including archived ones. Tap Undo while the countdown is visible. Dismissing the notice ends Undo. A new action, leaving the app or locking it can end the offer. Settings lets you remove samples or clear chat history. Delete all data is permanent.',
     ],
     [
       'If your library won’t open',

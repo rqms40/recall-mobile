@@ -2,7 +2,7 @@ import { reconcileDialogue } from './dialogue.ts';
 import { switchChat } from './scope.ts';
 import { nextId, sourceIds, type Library, type Turn } from './memory.ts';
 
-export type HistoryTarget = { chat: string; turn?: string };
+export type HistoryTarget = { chat: string; turn?: string } | { chats: readonly string[] };
 export type ChatEntry = {
   id: string;
   title: string;
@@ -108,6 +108,43 @@ export function organize(
   return result;
 }
 
+export function organizeGroup(
+  data: Library,
+  ids: readonly string[],
+  archive: boolean,
+  now = Date.now(),
+): Library {
+  const selected = new Set(ids);
+  const known = new Set(data.turns.map((t) => t.chat));
+  if (
+    !ids.length ||
+    selected.size !== ids.length ||
+    ids.some((id) => !known.has(id) || !!data.organization?.[id]?.archived === archive)
+  )
+    return data;
+  const organization = new Map(Object.entries(data.organization ?? {}));
+  for (const id of ids) {
+    const flags = { ...organization.get(id) };
+    if (archive) flags.archived = true;
+    else delete flags.archived;
+    if (flags.pinned || flags.archived) organization.set(id, flags);
+    else organization.delete(id);
+  }
+  const result = { ...data };
+  if (organization.size) result.organization = Object.fromEntries(organization);
+  else delete result.organization;
+  const active = data.session?.active ?? data.turns.at(-1)?.chat;
+  return archive && active && selected.has(active)
+    ? switchChat(
+        result,
+        nextId(
+          now,
+          [...known].map((id) => ({ id })),
+        ),
+      )
+    : result;
+}
+
 export function pruneTitles(data: Library): Library {
   if (!data.titles && !data.organization) return data;
   const ids = new Set(data.turns.map((t) => t.chat));
@@ -130,18 +167,29 @@ export function pruneTitles(data: Library): Library {
 }
 
 export function removeHistory(data: Library, target: HistoryTarget) {
-  const drop = (t: Turn) =>
-    t.chat === target.chat && (target.turn === undefined || t.id === target.turn);
+  const chats = new Set('chats' in target ? target.chats : [target.chat]);
+  if ('chats' in target) {
+    // Reject a stale selection as a unit. Never silently delete just a subset.
+    const present = new Set(data.turns.map((t) => t.chat));
+    if (
+      !chats.size ||
+      chats.size !== target.chats.length ||
+      target.chats.some((id) => !present.has(id))
+    )
+      return;
+  }
+  const turn = 'chat' in target ? target.turn : undefined;
+  const drop = (t: Turn) => chats.has(t.chat) && (turn === undefined || t.id === turn);
   const remaining = reconcileDialogue(
     data.turns.filter((t) => !drop(t)),
     data.turns,
   );
   if (remaining.length === data.turns.length) return;
   const next = pruneTitles({ ...data, turns: remaining });
-  if (data.session?.scopes && !remaining.some((t) => t.chat === target.chat)) {
+  if (data.session?.scopes && !remaining.some((t) => chats.has(t.chat))) {
     const { active } = data.session;
     const scopes = { ...data.session.scopes };
-    delete scopes[target.chat];
+    for (const id of chats) delete scopes[id];
     next.session = { active, ...(Object.keys(scopes).length ? { scopes } : {}) };
   }
   // The UI holds this inverse in memory only until dismissal, blur or timeout.

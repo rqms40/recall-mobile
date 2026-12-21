@@ -2,6 +2,7 @@ import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {
   Archive,
   ArchiveRestore,
+  Check,
   Pin,
   PinOff,
   Ellipsis,
@@ -13,6 +14,8 @@ import {
 } from 'lucide-react-native';
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import {
+  Alert,
+  BackHandler,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -24,11 +27,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { selectionAsync } from 'expo-haptics';
 import {
   conversations,
   organize,
+  organizeGroup,
   rename,
   type ChatAction,
   type ChatEntry,
@@ -64,6 +69,8 @@ type RowProps = {
   item: ChatEntry;
   label?: string;
   current: boolean;
+  checked?: boolean;
+  toggle: (id: string) => void;
   resume: (id: string) => void;
   options: (item: ChatEntry) => void;
   change: (entry: ChatEntry, action: ChatAction) => void;
@@ -72,11 +79,14 @@ const HistoryRow = memo(function HistoryRow({
   item,
   label,
   current,
+  checked,
+  toggle,
   resume,
   options,
   change,
 }: RowProps) {
   const p = usePalette();
+  const editing = checked !== undefined;
   const d = new Date(item.date);
   const pin = item.pinned ? 'unpin' : 'pin';
   const archive = item.archived ? 'unarchive' : 'archive';
@@ -137,10 +147,18 @@ const HistoryRow = memo(function HistoryRow({
         </Txt>
       )}
       <Swipeable
+        key={editing ? 'select' : 'browse'}
+        enabled={!editing}
         overshootLeft={false}
         overshootRight={false}
-        renderLeftActions={(_progress, _offset, methods) => swipe(pin, () => methods.close())}
-        renderRightActions={(_progress, _offset, methods) => swipe(archive, () => methods.close())}
+        renderLeftActions={
+          editing ? undefined : (_progress, _offset, methods) => swipe(pin, () => methods.close())
+        }
+        renderRightActions={
+          editing
+            ? undefined
+            : (_progress, _offset, methods) => swipe(archive, () => methods.close())
+        }
       >
         <View
           style={[
@@ -148,15 +166,18 @@ const HistoryRow = memo(function HistoryRow({
             {
               gap: 0,
               // The two swipe controls stay mounted underneath the moving row.
-              backgroundColor: p.base,
-              borderBottomWidth: StyleSheet.hairlineWidth,
+              backgroundColor: checked ? p.tint : p.base,
+              marginVertical: editing ? 2 : 0,
+              borderRadius: checked ? radius.control : 0,
+              borderBottomWidth: editing ? 0 : StyleSheet.hairlineWidth,
               borderBottomColor: p.rule,
             },
           ]}
         >
           <Tap
             style={[s.row, s.grow, { paddingVertical: 18 }]}
-            accessibilityState={{ selected: current }}
+            accessibilityRole={editing ? 'checkbox' : 'button'}
+            accessibilityState={editing ? { checked } : { selected: current }}
             accessibilityLabel={
               item.title +
               ', ' +
@@ -166,12 +187,31 @@ const HistoryRow = memo(function HistoryRow({
               (item.pinned ? ', Pinned' : '') +
               (item.archived ? ', Archived' : '')
             }
-            accessibilityHint="Opens this chat. Hold for options."
-            onLongPress={() => options(item)}
-            onPress={() => resume(item.id)}
+            accessibilityHint={editing ? undefined : 'Opens this chat. Hold for options.'}
+            onLongPress={editing ? undefined : () => options(item)}
+            onPress={() => (editing ? toggle(item.id) : resume(item.id))}
           >
-            <Indicator size={21} color={current ? p.accent : p.muted} strokeWidth={1.8} />
-            <View style={[s.grow, { gap: 5 }]}>
+            {editing ? (
+              <View
+                style={[
+                  s.center,
+                  {
+                    width: 24,
+                    height: 24,
+                    marginLeft: 10,
+                    borderRadius: 12,
+                    borderWidth: 2,
+                    borderColor: checked ? p.accent : p.muted,
+                    backgroundColor: checked ? p.accent : 'transparent',
+                  },
+                ]}
+              >
+                {checked && <Check size={16} strokeWidth={3} color={p.base} />}
+              </View>
+            ) : (
+              <Indicator size={21} color={current ? p.accent : p.muted} strokeWidth={1.8} />
+            )}
+            <View style={[s.grow, { gap: 5, paddingRight: editing ? 10 : 0 }]}>
               <Txt numberOfLines={2} weight={600} size={16}>
                 {item.title}
               </Txt>
@@ -186,13 +226,15 @@ const HistoryRow = memo(function HistoryRow({
               </Txt>
             </View>
           </Tap>
-          <Tap
-            accessibilityLabel={'Chat options, ' + item.title}
-            onPress={() => options(item)}
-            style={s.round}
-          >
-            <Ellipsis color={p.muted} size={22} />
-          </Tap>
+          {!editing && (
+            <Tap
+              accessibilityLabel={'Chat options, ' + item.title}
+              onPress={() => options(item)}
+              style={s.round}
+            >
+              <Ellipsis color={p.muted} size={22} />
+            </Tap>
+          )}
         </View>
       </Swipeable>
     </>
@@ -368,10 +410,61 @@ export function History({ close, resume }: { close: () => void; resume: (id: str
   const p = usePalette();
   const { show, toast, erase, clear } = useHistoryActions();
   const [q, setQuery] = useState('');
+  const [selection, setSelection] = useState<Set<string>>();
+  const editing = !!selection;
   const deferred = useDeferredValue(q);
   const [area, setArea] = useState<'active' | 'archived'>('active');
   const rows = useMemo(() => conversations(library, deferred, area), [library, deferred, area]);
   const [entry, select] = useState<ChatEntry>();
+  const finish = useCallback(() => setSelection(undefined), []);
+  const toggle = useCallback((id: string) => {
+    setSelection((prev) => {
+      if (!prev) return prev;
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      if (!editing) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        finish();
+        return true;
+      });
+      return () => sub.remove();
+    }, [editing, finish]),
+  );
+  const picked = selection ? rows.filter((r) => selection.has(r.id)).map((r) => r.id) : [];
+  const count = picked.length;
+  const all = count > 0 && count === rows.length;
+  function deleteSelected() {
+    if (!count) return;
+    const label = count === 1 ? '1 chat' : count + ' chats';
+    Alert.alert(
+      'Delete ' + label + '?',
+      'Your saved memories will stay. You can briefly undo this deletion.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            erase({ chats: picked });
+            finish();
+          },
+        },
+      ],
+      { cancelable: true },
+    );
+  }
+  function archiveSelected() {
+    const archive = area === 'active';
+    if (count && commit((state) => organizeGroup(state, picked, archive))) {
+      finish();
+      show((count === 1 ? 'Chat' : count + ' chats') + (archive ? ' archived' : ' unarchived'));
+    }
+  }
   const options = useCallback(
     (item: ChatEntry) => {
       clear();
@@ -401,7 +494,39 @@ export function History({ close, resume }: { close: () => void; resume: (id: str
   const now = new Date();
   const empty = !library.turns.length;
   return (
-    <Sheet title="Chat history" close={close} scroll={false}>
+    <Sheet
+      title={editing ? count + ' selected' : 'Chat history'}
+      close={close}
+      scroll={false}
+      action={
+        !editing && rows.length > 0 && deferred === q ? (
+          <Tap
+            accessibilityLabel="Select chats"
+            onPress={() => {
+              Keyboard.dismiss();
+              clear();
+              setSelection(new Set());
+            }}
+            style={[s.center, { minHeight: 48, paddingHorizontal: 10 }]}
+          >
+            <Txt color={p.accent} weight={700}>
+              Select
+            </Txt>
+          </Tap>
+        ) : undefined
+      }
+      done={
+        editing ? (
+          <Tap
+            accessibilityLabel="Done selecting chats"
+            onPress={finish}
+            style={[s.round, { backgroundColor: p.accent }]}
+          >
+            <Check color={p.base} size={24} />
+          </Tap>
+        ) : undefined
+      }
+    >
       {entry && (
         <Options
           entry={entry}
@@ -419,7 +544,25 @@ export function History({ close, resume }: { close: () => void; resume: (id: str
           }}
         />
       )}
-      {!empty && (
+      {editing && (
+        <View style={[s.spread, s.pad, { minHeight: 48 }]}>
+          <Txt numberOfLines={1} style={s.grow} size={14} color={p.muted}>
+            {(area === 'active' ? 'Chats' : 'Archived') +
+              (q.trim() ? ' · “' + q.trim() + '”' : '') +
+              ' · ' +
+              rows.length}
+          </Txt>
+          <Tap
+            onPress={() => setSelection(new Set(all ? [] : rows.map((row) => row.id)))}
+            style={[s.center, { minHeight: 48 }]}
+          >
+            <Txt weight={700} color={p.accent}>
+              {all ? 'Deselect all' : 'Select all'}
+            </Txt>
+          </Tap>
+        </View>
+      )}
+      {!empty && !editing && (
         <Glass
           r={radius.control}
           style={[s.row, { marginHorizontal: 20, paddingHorizontal: 14, minHeight: 50 }]}
@@ -446,7 +589,7 @@ export function History({ close, resume }: { close: () => void; resume: (id: str
           )}
         </Glass>
       )}
-      {!empty && (
+      {!empty && !editing && (
         <View style={[s.row, s.pad, { marginTop: 12, gap: 6 }]}>
           {(['active', 'archived'] as const).map((key) => (
             <Tap
@@ -492,6 +635,8 @@ export function History({ close, resume }: { close: () => void; resume: (id: str
           return (
             <HistoryRow
               item={item}
+              toggle={toggle}
+              checked={selection?.has(item.id)}
               change={change}
               current={chat === item.id}
               resume={resume}
@@ -528,6 +673,79 @@ export function History({ close, resume }: { close: () => void; resume: (id: str
           </View>
         }
       />
+      {editing && (
+        <View
+          style={[
+            s.pad,
+            s.row,
+            {
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderTopColor: p.rule,
+              backgroundColor: p.base,
+              paddingVertical: 10,
+            },
+          ]}
+        >
+          <Tap
+            disabled={!count}
+            accessibilityState={{ disabled: !count }}
+            onPress={archiveSelected}
+            style={[
+              s.row,
+              s.center,
+              s.grow,
+              {
+                paddingHorizontal: 8,
+                minHeight: 52,
+                borderRadius: radius.control,
+                backgroundColor: p.panel,
+                gap: 6,
+              },
+            ]}
+          >
+            {area === 'active' ? (
+              <Archive size={19} color={count ? p.accent : p.muted} />
+            ) : (
+              <ArchiveRestore size={19} color={count ? p.accent : p.muted} />
+            )}
+            <Txt
+              style={{ flexShrink: 1 }}
+              weight={700}
+              size={15}
+              color={count ? p.accent : p.muted}
+            >
+              {area === 'active' ? 'Archive' : 'Unarchive'}
+            </Txt>
+          </Tap>
+          <Tap
+            disabled={!count}
+            accessibilityState={{ disabled: !count }}
+            onPress={deleteSelected}
+            style={[
+              s.row,
+              s.center,
+              s.grow,
+              {
+                paddingHorizontal: 8,
+                minHeight: 52,
+                borderRadius: radius.control,
+                backgroundColor: count ? p.danger + '18' : p.panel,
+                gap: 6,
+              },
+            ]}
+          >
+            <Trash2 size={19} color={count ? p.danger : p.muted} />
+            <Txt
+              weight={700}
+              size={15}
+              color={count ? p.danger : p.muted}
+              style={{ flexShrink: 1 }}
+            >
+              Delete
+            </Txt>
+          </Tap>
+        </View>
+      )}
       {toast}
     </Sheet>
   );

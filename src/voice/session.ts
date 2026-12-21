@@ -1,5 +1,5 @@
 import { chooseVoice, languageFor, type InstalledVoice, type Playback } from './output.ts';
-import type { VoicePreferences } from './preferences.ts';
+import type { VoicePreferences, SpeechLanguage } from './preferences.ts';
 
 export const voiceFailures = {
   'no-voice':
@@ -172,20 +172,37 @@ export class VoiceSession {
       }
     }
   };
-  async play(target: Playback, prefs: VoicePreferences, device = 'en-US') {
+  play(target: Playback, prefs: VoicePreferences, device = 'en-US') {
+    const language = languageFor(target.text, prefs.language);
+    return this.speak(target.text, language, prefs[language], prefs.rate, device, target);
+  }
+  preview(language: SpeechLanguage, voice: string, rate: VoicePreferences['rate']) {
+    const sample =
+      language === 'en'
+        ? 'Hi, this is Recall. Your keys are in the blue bowl by the door.'
+        : 'Kumusta! Nasa asul na mangkok sa tabi ng pinto ang mga susi mo.';
+    return this.speak(sample, language, voice, rate, '');
+  }
+  private async speak(
+    text: string,
+    language: SpeechLanguage,
+    voice: string | undefined,
+    rate: number,
+    device: string,
+    target?: Playback,
+  ) {
     this.stop();
     const id = 'speech-' + ++sequence;
     this.update({ id, phase: 'preparing', target });
     this.deadline(id, 18000);
     if (!this.bridge) return this.fail(id, 'no-voice');
     try {
-      const language = languageFor(target.text, prefs.language);
       const voices = await this.bridge.voices();
       if (!this.matches(id)) return;
-      const selected = chooseVoice(voices, language, prefs[language], device);
+      const selected = chooseVoice(voices, language, voice, device);
       if (!selected) return this.fail(id, 'no-voice');
       this.started = id;
-      const status = await this.bridge.speak(id, target.text, selected.id, prefs.rate);
+      const status = await this.bridge.speak(id, text, selected.id, rate);
       if (status !== 'ready') this.fail(id, status);
     } catch {
       this.fail(id, 'unavailable');

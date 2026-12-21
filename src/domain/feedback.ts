@@ -50,5 +50,8 @@ export function notices(
     clear();
     show(action() ? 'Restored' : 'Things changed. Undo is no longer available.');
   }
-  return { show, reverse, clear };
+  function dismiss(expected: Notice) {
+    if (current === expected) clear();
+  }
+  return { show, reverse, clear, dismiss };
 }
