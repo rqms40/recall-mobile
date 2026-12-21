@@ -3,7 +3,7 @@ import { website } from '../content/website.ts';
 
 // A closed vocabulary shared with the receiver. Never pass a turn, prompt,
 // file, error message or user-supplied string to the transport.
-export const reportVersion = '0.4.0';
+export const reportVersion = '1.0.0';
 export const reportReasons = {
   offensive: 'Hate or harassment',
   harmful: 'Dangerous advice',
