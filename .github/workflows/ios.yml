@@ -7,6 +7,11 @@ on:
         description: Numeric iOS build number
         required: true
         type: string
+      sign:
+        description: Request a separately approved, encrypted IPA for internal testing
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -17,7 +22,11 @@ concurrency:
 
 jobs:
   archive:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (!inputs.sign || (github.repository == 'rqms40/recall-mobile' &&
+      github.actor == 'rqms40' && github.triggering_actor == 'rqms40' &&
+      github.run_attempt == '1'))
     runs-on: xcode-27
     timeout-minutes: 55
     env:
@@ -40,3 +49,64 @@ jobs:
           git diff --exit-code --stat -- src/content/notices.json
       - name: Build and inspect an unsigned device archive
         run: bash scripts/archive.sh
+      - name: Seal the checked archive for a separate signing machine
+        if: inputs.sign
+        env:
+          ARCHIVE_CERT: ${{ vars.ARCHIVE_CERT }}
+        run: python3 scripts/package-ios.py pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.sign
+        with:
+          name: encrypted-archive
+          path: ${{ runner.temp }}/archive.cms
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign:
+    needs: archive
+    if: >-
+      inputs.sign && github.event_name == 'workflow_dispatch' &&
+      github.repository == 'rqms40/recall-mobile' && github.ref == 'refs/heads/main' &&
+      github.actor == 'rqms40' && github.triggering_actor == 'rqms40' &&
+      github.run_attempt == '1'
+    runs-on: xcode-27
+    timeout-minutes: 15
+    environment: ios-distribution
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            app.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: encrypted-archive
+          path: ${{ runner.temp }}/handoff
+      - name: Open and verify the unsigned archive
+        env:
+          ARCHIVE_KEY: ${{ secrets.ARCHIVE_KEY }}
+        run: |
+          python3 -I scripts/package-ios.py unpack
+          python3 -I scripts/check-archive.py "$RUNNER_TEMP/Recall.xcarchive/Products/Applications/Recall.app" "$BUILD_NUMBER"
+      - name: Export locally with the approved profile
+        env:
+          IOS_CERTIFICATE_P12: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROFILE: ${{ secrets.IOS_PROFILE }}
+        run: python3 -I scripts/sign-ios.py
+      - name: Seal the IPA for the offline recipient
+        env:
+          IPA_CERT: ${{ secrets.IPA_CERT }}
+        run: python3 -I scripts/package-ios.py seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: encrypted-ipa
+          path: ${{ runner.temp }}/Recall.ipa.cms
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
