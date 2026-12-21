@@ -10,14 +10,27 @@ import { radius } from './tokens';
 import { Mascot } from './mascot';
 import type { Pose } from '../domain/companion';
 
-export function ScopeBar({ query, stop }: { query: Query; stop: () => void }) {
+export function ScopeBar({
+  query,
+  stop,
+  compact = false,
+}: {
+  query: Query;
+  stop: () => void;
+  compact?: boolean;
+}) {
   const p = usePalette();
   const { library, chat, commit } = useSession();
   const count = useMemo(
     () => selectMemories(library.memories, { ...query, status: query.status ?? 'personal' }).length,
     [library.memories, query],
   );
-  const description = count + (count === 1 ? ' memory' : ' memories') + ' · ' + scopeLabel(query);
+  const prefix = count + (count === 1 ? ' memory' : ' memories') + ' · ';
+  const description = prefix + scopeLabel(query);
+  const visibleLabel =
+    compact && query.status === 'personal' && query.text?.trim()
+      ? prefix + scopeLabel({ ...query, status: undefined })
+      : description;
   return (
     <View
       style={[
@@ -25,14 +38,18 @@ export function ScopeBar({ query, stop }: { query: Query; stop: () => void }) {
         {
           gap: 4,
           marginHorizontal: 18,
-          marginBottom: 6,
+          marginBottom: compact ? 0 : 6,
           borderRadius: radius.control,
           backgroundColor: p.tint,
         },
       ]}
     >
       <Tap
-        style={[s.grow, s.row, { paddingLeft: 12, paddingVertical: 10, minHeight: 48, gap: 8 }]}
+        style={[
+          s.grow,
+          s.row,
+          { paddingLeft: 12, paddingVertical: compact ? 2 : 10, minHeight: 48, gap: 8 },
+        ]}
         onPress={() => {
           stop();
           editFilters('chat');
@@ -40,8 +57,8 @@ export function ScopeBar({ query, stop }: { query: Query; stop: () => void }) {
         accessibilityLabel={'Edit chat filters, ' + description}
       >
         <SlidersHorizontal color={p.accent} size={18} />
-        <Txt size={14} weight={700} color={p.accent} style={s.grow} numberOfLines={2}>
-          {description}
+        <Txt size={14} weight={700} color={p.accent} style={s.grow} numberOfLines={compact ? 1 : 2}>
+          {visibleLabel}
         </Txt>
       </Tap>
       <Tap
@@ -70,6 +87,7 @@ export function ScopedWelcome({
   const sample = query.status === 'sample';
   return (
     <ScrollView
+      style={s.grow}
       contentContainerStyle={[s.center, s.body, { flexGrow: 1, paddingVertical: 12 }]}
       keyboardShouldPersistTaps="handled"
     >

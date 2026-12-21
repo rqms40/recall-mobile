@@ -1,15 +1,6 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, View } from 'react-native';
-import {
-  ArrowDown,
-  CornerUpLeft,
-  Copy,
-  Flag,
-  Pencil,
-  Trash2,
-  Volume2,
-  RotateCcw,
-} from 'lucide-react-native';
+import { CornerUpLeft, Copy, Flag, Pencil, Trash2, Volume2, RotateCcw } from 'lucide-react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Progress } from '../ai/use-assistant';
 import type { ModelKind } from '../ai/provider';
@@ -401,7 +392,14 @@ const Response = memo(
     (a.byId === b.byId || sourceIds(a.turn).every((id) => a.byId.get(id) === b.byId.get(id))),
 );
 
-type TimelineProps = Actions & { turns: Turn[]; memories: Memory[]; pose?: Pose; pending?: string };
+export type JumpAction = { press: () => void };
+type TimelineProps = Actions & {
+  turns: Turn[];
+  memories: Memory[];
+  pose?: Pose;
+  pending?: string;
+  onJump: (action?: JumpAction) => void;
+};
 export const Conversation = memo(function Conversation({
   turns,
   memories,
@@ -417,9 +415,10 @@ export const Conversation = memo(function Conversation({
   compose,
   read,
   spoken,
+  onJump,
 }: TimelineProps) {
   const { library } = useSession();
-  const { reader, solid, accent, edge } = usePalette();
+  const { reader, accent } = usePalette();
   const [anchor, setAnchor] = useState(() => pageOf(turns).rows[0]?.id);
   const page = useMemo(() => pageOf(turns, anchor), [turns, anchor]);
   const { rows, latest, day } = useMemo(() => chatLayout(page.rows, reader), [page, reader]);
@@ -485,6 +484,19 @@ export const Conversation = memo(function Conversation({
     if (reader) list.current?.scrollToEnd({ animated: false });
     else list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [reader]);
+  // Keep the action outside the list so it can never cover a message or source.
+  // Remove the callback when this list closes or returns to the latest turn.
+  useLayoutEffect(() => {
+    if (!jump) return;
+    onJump({
+      press() {
+        following.current = true;
+        revealNew();
+        showJump(false);
+      },
+    });
+    return () => onJump();
+  }, [jump, onJump, revealNew]);
   const loadEarlier = useCallback(() => {
     if (page.older) setAnchor(page.older);
   }, [page.older]);
@@ -537,36 +549,6 @@ export const Conversation = memo(function Conversation({
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       />
-      {jump && (
-        <Tap
-          accessibilityLabel="Jump to latest"
-          style={[
-            s.row,
-            {
-              position: 'absolute',
-              right: 14,
-              bottom: 8,
-              backgroundColor: solid,
-              borderWidth: 1,
-              borderColor: edge,
-              borderRadius: 24,
-              paddingHorizontal: 14,
-              minHeight: 48,
-              gap: 6,
-            },
-          ]}
-          onPress={() => {
-            following.current = true;
-            revealNew();
-            showJump(false);
-          }}
-        >
-          <ArrowDown color={accent} size={17} />
-          <Txt color={accent} size={14} weight={700}>
-            Latest
-          </Txt>
-        </Tap>
-      )}
     </View>
   );
 });

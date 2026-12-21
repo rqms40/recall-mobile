@@ -9,8 +9,12 @@ export function Screen({
   right,
   children,
   hero = false,
+  hideHeader = false,
+  onViewport,
 }: {
   hero?: boolean;
+  hideHeader?: boolean;
+  onViewport?: (height: number) => void;
   title: string;
   left?: ReactNode;
   right?: ReactNode;
@@ -24,20 +28,25 @@ export function Screen({
     <View style={[s.grow, { paddingBottom: ios ? bottom : 0 }]}>
       <Sky hero={hero} />
       <KeyboardAvoidingView behavior={ios ? 'padding' : 'height'} style={s.grow}>
-        <View style={[s.grow, { paddingTop: top + 6 }]}>
-          <View style={[s.spread, s.pad, { minHeight: 52, marginBottom: 6 }]}>
-            {left}
-            <Txt
-              size={left ? 20 : 29}
-              numberOfLines={left ? 1 : 2}
-              weight={700}
-              accessibilityRole="header"
-              style={{ letterSpacing: -0.8, flexShrink: 1 }}
-            >
-              {title}
-            </Txt>
-            {right}
-          </View>
+        <View
+          style={[s.grow, { paddingTop: top + 6 }]}
+          onLayout={onViewport && ((e) => onViewport(e.nativeEvent.layout.height - top - 6))}
+        >
+          {!hideHeader && (
+            <View style={[s.spread, s.pad, { minHeight: 52, marginBottom: 6 }]}>
+              {left}
+              <Txt
+                size={left ? 20 : 29}
+                numberOfLines={left ? 1 : 2}
+                weight={700}
+                accessibilityRole="header"
+                style={{ letterSpacing: -0.8, flexShrink: 1 }}
+              >
+                {title}
+              </Txt>
+              {right}
+            </View>
+          )}
           {children}
         </View>
       </KeyboardAvoidingView>

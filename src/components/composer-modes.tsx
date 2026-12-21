@@ -10,6 +10,7 @@ import { readinessLabel } from '../ai/provider';
 import { modelFor } from '../ai/local-model';
 import { useSession } from '../storage/context';
 import { Mascot } from './mascot';
+import { compactStatus, modeLayout } from './composer-layout';
 import type { Pose } from '../domain/companion';
 
 const controls: [Control, string][] = [
@@ -18,10 +19,19 @@ const controls: [Control, string][] = [
   ['save', 'Save'],
   ['ai', 'AI Chat'],
 ];
-export function ModeBar({ state, select }: { state: Composer; select: (next: Control) => void }) {
+const fitted = { auto: '20%', ask: '18%', save: '28%', ai: '30%' } as const;
+export function ModeBar({
+  state,
+  select,
+  compact = false,
+}: {
+  state: Composer;
+  select: (next: Control) => void;
+  compact?: boolean;
+}) {
   const p = usePalette();
   const { width, fontScale } = useWindowDimensions();
-  const wrap = width / fontScale < 264;
+  const layout = modeLayout(width, fontScale, compact);
   const active = state.saving ? 'save' : state.mode;
   return (
     <View
@@ -53,7 +63,14 @@ export function ModeBar({ state, select }: { state: Composer; select: (next: Con
               s.center,
               {
                 flexGrow: 1,
-                flexBasis: wrap ? '46%' : key === 'ai' ? '26%' : '21%',
+                flexBasis:
+                  layout === 'wrapped'
+                    ? '46%'
+                    : layout === 'fitted'
+                      ? fitted[key]
+                      : key === 'ai'
+                        ? '26%'
+                        : '21%',
                 minHeight: 48,
                 backgroundColor: selected ? p.tint : undefined,
                 borderRadius: radius.control,
@@ -80,10 +97,12 @@ export function ChatReadiness({
   access,
   change,
   status,
+  inline,
 }: {
   access: boolean;
   change: (next: boolean) => void;
   status: ProviderStatus;
+  inline: boolean;
 }) {
   const p = usePalette();
   const { library } = useSession();
@@ -103,31 +122,46 @@ export function ChatReadiness({
             ? readinessLabel(status.status)
             : 'Checking…');
   return (
-    <View>
+    <View style={inline && [s.row, { gap: 4 }]}>
       <Tap
         accessibilityLabel={'AI setup, ' + label}
-        style={[s.row, { minHeight: 48, gap: 3, paddingHorizontal: 5 }]}
+        style={[
+          s.row,
+          { minHeight: 48, gap: 3, paddingLeft: 5 },
+          inline ? s.grow : { paddingRight: 5 },
+        ]}
         onPress={() => {
           Keyboard.dismiss();
           router.push('/models');
         }}
       >
         <Txt color={ready ? p.muted : p.accent} size={13} weight={600} style={s.grow}>
-          {label}
+          {inline ? compactStatus(status, library.preferences?.download) : label}
         </Txt>
-        <Txt size={13} color={p.accent} weight={700}>
-          Setup
-        </Txt>
+        {!inline && (
+          <Txt size={13} color={p.accent} weight={700}>
+            Setup
+          </Txt>
+        )}
         <ChevronRight size={16} color={p.accent} />
       </Tap>
-      <View style={[s.row, { minHeight: 48, paddingLeft: 5, paddingBottom: 4 }]}>
+      <View
+        style={[
+          s.row,
+          { minHeight: 48 },
+          // Include the switch width so both labels fit two lines at 150%.
+          inline ? { flex: 1.2, gap: 2 } : { paddingLeft: 5, paddingBottom: 4 },
+        ]}
+      >
         <View style={s.grow}>
-          <Txt weight={700} size={14}>
+          <Txt weight={700} size={14} style={inline && { lineHeight: 19 }}>
             Use saved memories
           </Txt>
-          <Txt color={p.muted} size={12}>
-            {access ? 'Check originals in this scope.' : 'This conversation stays visible.'}
-          </Txt>
+          {!inline && (
+            <Txt color={p.muted} size={12}>
+              {access ? 'Check originals in this scope.' : 'This conversation stays visible.'}
+            </Txt>
+          )}
         </View>
         <Switch
           style={s.switch}

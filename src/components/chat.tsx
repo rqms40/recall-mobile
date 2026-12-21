@@ -1,6 +1,15 @@
 import { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
-import { Alert, AppState, Keyboard, TextInput, View, useWindowDimensions } from 'react-native';
 import {
+  Alert,
+  AppState,
+  Keyboard,
+  ScrollView,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import {
+  ArrowDownToLine,
   ArrowUp,
   Plus,
   Bookmark,
@@ -13,6 +22,7 @@ import {
   Pencil,
   Mic,
   Headphones,
+  KeyboardOff,
 } from 'lucide-react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { Circle, Glass, Tap, Txt, usePalette, s, inputColors } from './glass';
@@ -35,6 +45,7 @@ import {
 } from '../domain/conversation';
 import { beginComposer, actionFor, switchMode, type Control } from '../domain/composer';
 import { ChatReadiness, ModeBar, ChatWelcome } from './composer-modes';
+import { compactComposer, draftHeight, inlineReadiness } from './composer-layout';
 import { ConfirmSave, type SaveRequest } from './confirm-save';
 import { ReportReply } from './report-reply';
 import type { ModelKind } from '../ai/provider';
@@ -45,7 +56,7 @@ import { ProposalView } from './proposal';
 import { useSession } from '../storage/context';
 import { ScopeBar, ScopedWelcome } from './scope';
 import { Welcome } from './welcome';
-import { Conversation } from './conversation';
+import { Conversation, type JumpAction } from './conversation';
 import { useDeleteMemory, useHistoryActions } from './feedback';
 import { colors, motion, shadow } from './tokens';
 import { Review } from './review';
@@ -123,6 +134,13 @@ export function Chat({
   const stopVoice = voice.stop;
   const [focused, focus] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
+  // Measure outside the header so hiding it cannot change its own breakpoint.
+  const [viewport, setViewport] = useState(0);
+  const [body, setBody] = useState(0);
+  const [tools, setTools] = useState(0);
+  const [cue, setCue] = useState(0);
+  const [jump, setJump] = useState<JumpAction>();
+  const compact = compactComposer(viewport, keyboardVisible, voice.active);
   useEffect(() => {
     const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
     const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
@@ -164,7 +182,9 @@ export function Chat({
     hasText &&
     (!!proposal || action !== 'dialogue' || (!!status.provider && !tooLong && !pending));
   const spoken = voice.dictated && spokenAction(control, trimmed, !!proposal);
-  const buttonLabel = proposal ? 'Send reply' : spoken === 'confirm' ? 'Review save' : next.label;
+  const reviewSave =
+    action === 'review' || spoken === 'confirm' || (saveNext && control.mode === 'ai');
+  const buttonLabel = proposal ? 'Send reply' : reviewSave ? 'Review save' : next.label;
   const detail = useMemo(() => (action === 'save' ? fact(trimmed) : undefined), [action, trimmed]);
   const revoke = useCallback(() => {
     setControl((old) => (old.access ? { ...old, access: false } : old));
@@ -313,7 +333,7 @@ export function Chat({
       answer(trimmed);
       return;
     }
-    if (action === 'review' || spoken === 'confirm' || (saveNext && control.mode === 'ai')) {
+    if (reviewSave) {
       stop();
       Keyboard.dismiss();
       const body = !saveNext && control.mode === 'auto' ? message(trimmed).text : next.text;
@@ -448,6 +468,10 @@ export function Chat({
     draftCleared.current = false;
     setValue(text);
   }
+  const showCue = hasText || saveNext || (focused && keyboardVisible && !ai);
+  const jumpButton = jump && (
+    <Circle icon={ArrowDownToLine} label="Jump to latest" press={jump.press} />
+  );
   const CueIcon =
     action === 'ask'
       ? Search
@@ -461,16 +485,21 @@ export function Chat({
   return (
     <Screen
       title={voice.active ? 'Hands-free' : (title ?? 'Recall')}
+      onViewport={setViewport}
+      hideHeader={compact}
       hero={!last}
       left={
-        <Circle
-          icon={History}
-          label="Chat history"
-          press={() => {
-            stopVoice();
-            history();
-          }}
-        />
+        <View style={[s.row, { gap: 6 }]}>
+          <Circle
+            icon={History}
+            label="Chat history"
+            press={() => {
+              stopVoice();
+              history();
+            }}
+          />
+          {jumpButton}
+        </View>
       }
       right={
         voice.active ? (
@@ -495,7 +524,12 @@ export function Chat({
         )
       }
     >
-      <View style={s.grow}>
+      {/* A one-shot Save is independent of search filters. Restore the bar on cancel,
+          keyboard dismissal or return to search without changing the selection. */}
+      {scope && !(compact && saveNext) && (
+        <ScopeBar compact={compact} query={scope} stop={interrupt} />
+      )}
+      <View style={s.grow} onLayout={(e) => setBody(e.nativeEvent.layout.height)}>
         {reporting && <ReportReply provider={reporting} close={() => showReport(undefined)} />}
         {confirmation && (
           <ConfirmSave
@@ -519,12 +553,12 @@ export function Chat({
           />
         )}
 
-        {scope && <ScopeBar query={scope} stop={interrupt} />}
         {proposal ? (
           <ProposalView plan={proposal} answer={answer} />
         ) : last ? (
           <Conversation
             turns={turns}
+            onJump={setJump}
             read={voice.listening || voice.active ? undefined : voice.read}
             spoken={voice.state.phase === 'done' ? voice.state.target?.turn.id : undefined}
             memories={memories}
@@ -561,7 +595,7 @@ export function Chat({
               Edit the transcript before it sends. Interrupt to pause, or Exit to end.
             </Txt>
           </View>
-        ) : ai ? (
+        ) : ai || (scope && keyboardVisible) ? (
           <ChatWelcome pose={pose} compact={keyboardVisible} />
         ) : scope ? (
           <ScopedWelcome query={scope} pose={pose} compose={compose} />
@@ -591,78 +625,100 @@ export function Chat({
             pose={pose}
           />
         )}
-        {toast}
-        <View
-          style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: keyboardVisible ? 6 : 12 }}
-        >
-          <VoiceStrip
-            voice={voice}
-            draft={value}
-            send={send}
-            edit={() => {
-              voice.loop.edit();
-              input.current?.focus();
-            }}
-            interrupt={() => {
-              voice.hold();
-              stop();
-            }}
-          />
-          {!proposal && ai && (
-            <ChatReadiness access={access} change={changeAccess} status={status} />
-          )}
-          {!proposal && <ModeBar state={control} select={selectMode} />}
-          {saveNext && !proposal && <CategoryChips selected={selected} onChange={setChosen} />}
-          {(hasText || saveNext || (focused && keyboardVisible && !ai)) && (
-            <View style={[s.row, { minHeight: 48, paddingLeft: 12, gap: 7 }]}>
-              <CueIcon size={16} color={p.accent} />
-              <Txt
-                accessibilityLiveRegion="polite"
-                weight={600}
-                color={p.accent}
-                size={13}
-                numberOfLines={2}
-                style={s.grow}
-              >
-                {proposal
-                  ? 'Reply to the proposed change'
-                  : spoken === 'confirm'
-                    ? 'Check transcript and review save'
-                    : voice.dictated
-                      ? 'Check transcript · ' + buttonLabel
-                      : saveNext
-                        ? control.mode === 'ai'
-                          ? 'Review this memory first'
-                          : 'Save this message once'
-                        : action === 'review'
-                          ? 'Review before saving'
-                          : ai
-                            ? tooLong
-                              ? 'Shorten this message for the local model'
-                              : !status.provider
-                                ? 'Set up AI or choose Ask'
-                                : pending
-                                  ? 'Wait for the reply or tap Stop'
-                                  : 'Chat only · no automatic saves'
-                            : !enabled
-                              ? 'Ask a question or share a detail'
-                              : action === 'ask'
-                                ? 'Search your memories'
-                                : detail
-                                  ? 'Save · ' + factTitle(detail)
-                                  : action === 'social'
-                                    ? 'Chat only'
-                                    : action === 'clarify'
-                                      ? 'Chat · no memory will be saved'
-                                      : buttonLabel}
-              </Txt>
-              {hasText && (
-                <Tap onPress={clearDraft} style={s.round} accessibilityLabel="Clear draft">
-                  <X color={p.muted} size={18} />
-                </Tap>
+        <View style={{ flexShrink: 1, paddingTop: 4, paddingBottom: keyboardVisible ? 6 : 12 }}>
+          <ScrollView
+            style={{ flexGrow: 0, flexShrink: 1 }}
+            keyboardShouldPersistTaps="handled"
+            alwaysBounceVertical={false}
+            overScrollMode="never"
+            onContentSizeChange={(_, height) => setTools(height)}
+          >
+            {toast}
+            <View style={{ paddingHorizontal: 16 }}>
+              <VoiceStrip
+                voice={voice}
+                draft={value}
+                send={send}
+                edit={() => {
+                  voice.loop.edit();
+                  input.current?.focus();
+                }}
+                interrupt={() => {
+                  voice.hold();
+                  stop();
+                }}
+              />
+              {!proposal && compact && <ModeBar compact state={control} select={selectMode} />}
+              {!proposal && ai && (
+                <ChatReadiness
+                  access={access}
+                  change={changeAccess}
+                  status={status}
+                  inline={inlineReadiness(body, fontScale, keyboardVisible)}
+                />
               )}
+              {!proposal && !compact && <ModeBar state={control} select={selectMode} />}
+              {saveNext && !proposal && <CategoryChips selected={selected} onChange={setChosen} />}
             </View>
-          )}
+          </ScrollView>
+          <View
+            style={{ paddingHorizontal: 16 }}
+            onLayout={(e) => setCue(e.nativeEvent.layout.height)}
+          >
+            {compact && !showCue && jumpButton && <View style={s.row}>{jumpButton}</View>}
+            {showCue && (
+              <View
+                style={[s.row, { minHeight: 48, paddingLeft: compact && jump ? 0 : 12, gap: 7 }]}
+              >
+                {compact && jumpButton ? jumpButton : <CueIcon size={16} color={p.accent} />}
+                <Txt
+                  accessibilityLiveRegion="polite"
+                  weight={600}
+                  color={p.accent}
+                  size={13}
+                  numberOfLines={2}
+                  style={s.grow}
+                >
+                  {proposal
+                    ? 'Reply to the proposed change'
+                    : spoken === 'confirm'
+                      ? 'Check transcript and review save'
+                      : voice.dictated
+                        ? 'Check transcript · ' + buttonLabel
+                        : saveNext
+                          ? control.mode === 'ai'
+                            ? 'Review this memory first'
+                            : 'Save this message once'
+                          : action === 'review'
+                            ? 'Review before saving'
+                            : ai
+                              ? tooLong
+                                ? 'Shorten this message for the local model'
+                                : !status.provider
+                                  ? 'Set up AI or choose Ask'
+                                  : pending
+                                    ? 'Wait for the reply or tap Stop'
+                                    : 'Chat only · no automatic saves'
+                              : !enabled
+                                ? 'Ask a question or share a detail'
+                                : action === 'ask'
+                                  ? 'Search your memories'
+                                  : detail
+                                    ? 'Save · ' + factTitle(detail)
+                                    : action === 'social'
+                                      ? 'Chat only'
+                                      : action === 'clarify'
+                                        ? 'Chat · no memory will be saved'
+                                        : buttonLabel}
+                </Txt>
+                {hasText && (
+                  <Tap onPress={clearDraft} style={s.round} accessibilityLabel="Clear draft">
+                    <X color={p.muted} size={18} />
+                  </Tap>
+                )}
+              </View>
+            )}
+          </View>
           <Glass
             control
             r={29}
@@ -670,6 +726,7 @@ export function Chat({
               s.row,
               {
                 gap: 5,
+                marginHorizontal: 16,
                 padding: 7,
                 boxShadow: shadow.floating,
                 borderColor: focused ? p.accent : p.edge,
@@ -679,13 +736,21 @@ export function Chat({
           >
             <Tap
               style={s.round}
-              onPress={() => {
-                stopVoice();
-                create();
-              }}
-              accessibilityLabel="Add memory"
+              onPress={
+                compact
+                  ? Keyboard.dismiss
+                  : () => {
+                      stopVoice();
+                      create();
+                    }
+              }
+              accessibilityLabel={compact ? 'Hide keyboard' : 'Add memory'}
             >
-              <Plus color={p.accent} size={25} />
+              {compact ? (
+                <KeyboardOff color={p.accent} size={22} />
+              ) : (
+                <Plus color={p.accent} size={25} />
+              )}
             </Tap>
             <TextInput
               ref={input}
@@ -696,7 +761,7 @@ export function Chat({
                 {
                   color: p.ink,
                   minHeight: 48,
-                  maxHeight: Math.round(Math.min(164, 120 * fontScale)),
+                  maxHeight: draftHeight(body, tools, cue, fontScale, keyboardVisible),
                   paddingVertical: 10,
                   textAlignVertical: 'center',
                 },
