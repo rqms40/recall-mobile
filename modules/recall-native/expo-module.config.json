@@ -1,0 +1,7 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["RecallNativeModule", "RecallVoiceModule"] },
+  "android": {
+    "modules": ["expo.modules.recall.RecallNativeModule", "expo.modules.recall.RecallVoiceModule"]
+  }
+}

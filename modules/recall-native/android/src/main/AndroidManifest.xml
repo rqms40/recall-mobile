@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+  <!-- The two optional API 26 libraries are reached only in Nano on API 26+
+       with AICore installed. Preserve local search for Android 7 users. -->
+  <uses-sdk tools:overrideLibrary="com.google.mlkit.genai.common,com.google.mlkit.genai.prompt" />
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
+  <queries>
+    <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    <intent><action android:name="android.speech.RecognitionService" /></intent>
+  </queries>
+  <application>
+    <!-- No eager ML Kit startup or registered CCT diagnostics transport. -->
+    <provider android:name="com.google.mlkit.common.internal.MlKitInitProvider" tools:node="remove" />
+    <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
+  </application>
+</manifest>

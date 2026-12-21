@@ -1,0 +1,42 @@
+name: iOS archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Numeric iOS build number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 55
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number }}
+      EXPO_NO_TELEMETRY: '1'
+      RECALL_RELEASE: beta
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Install locked dependencies and verify the source
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm run notices
+          git diff --exit-code --stat -- src/content/notices.json
+      - name: Build and inspect an unsigned device archive
+        run: bash scripts/archive.sh
