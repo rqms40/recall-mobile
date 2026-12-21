@@ -18,6 +18,7 @@ import {
   Cpu,
   AudioLines,
   CircleHelp,
+  Compass,
   ShieldCheck,
   BookOpen,
   Bookmark,
@@ -33,6 +34,7 @@ import { Mascot } from './mascot';
 import { sourceIds, type Library, type Preferences } from '../domain/memory';
 
 const guides = [
+  ['tour', 'Replay welcome tour', Compass],
   ['help', 'Help & tips', CircleHelp],
   ['privacy', 'Privacy policy', ShieldCheck],
   ['licenses', 'Open-source licenses', BookOpen],
@@ -268,7 +270,11 @@ export function Privacy({
             <Tap
               key={topic}
               style={[...line, i === guides.length - 1 && { borderBottomWidth: 0 }]}
-              onPress={() => router.push({ pathname: '/guide', params: { topic } })}
+              onPress={() =>
+                topic === 'tour'
+                  ? router.push('/tour')
+                  : router.push({ pathname: '/guide', params: { topic } })
+              }
             >
               <Icon size={20} color={p.accent} />
               <Txt style={s.grow} weight={600}>

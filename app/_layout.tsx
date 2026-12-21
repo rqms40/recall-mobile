@@ -35,6 +35,7 @@ function Navigation() {
           <Stack.Screen name="history" options={{ presentation: 'modal' }} />
           <Stack.Screen name="voice" options={{ presentation: 'modal' }} />
           <Stack.Screen name="models" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="tour" options={{ presentation: 'modal' }} />
           <Stack.Screen name="guide" options={{ presentation: 'modal' }} />
         </Stack>
       </Opening>

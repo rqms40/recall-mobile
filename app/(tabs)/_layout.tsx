@@ -1,3 +1,6 @@
+import { Tour } from '../../src/components/tour';
+import { useSession } from '../../src/storage/context';
+import { finishTour } from '../../src/domain/tour';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { Keyboard, Platform } from 'react-native';
 import { useEffect } from 'react';
@@ -11,6 +14,8 @@ export default function Tabs() {
   useEffect(() => {
     if (path === '/memories' || path === '/settings') leaveChat();
   }, [path]);
+  const { library, commit } = useSession();
+  if (library.preferences?.tourPending) return <Tour onDone={() => commit(finishTour)} />;
   const ios = Platform.OS === 'ios';
   return (
     <NativeTabs

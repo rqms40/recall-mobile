@@ -62,6 +62,7 @@ export type Turn = {
   date: number;
 };
 export type Preferences = {
+  tourPending?: true;
   voice?: import('../voice/preferences.ts').VoicePreferences;
   download?: import('../ai/model-store.ts').DownloadChoice;
   compose?: import('./composer.ts').ComposeMode;

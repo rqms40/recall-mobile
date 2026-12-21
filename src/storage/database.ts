@@ -106,6 +106,7 @@ function validatePreferences(p: Preferences | undefined) {
   requireValid(p.download === undefined || ['compact', 'multilingual'].includes(p.download));
   requireValid(p.compose === undefined || ['auto', 'ask', 'ai'].includes(p.compose));
   requireValid(p.voice === undefined || validVoice(p.voice));
+  requireValid(p.tourPending === undefined || p.tourPending === true);
   requireValid(p.lock === undefined || typeof p.lock === 'boolean');
   requireValid(p.animate === undefined || typeof p.animate === 'boolean');
   requireValid(p.appearance === undefined || ['auto', 'light', 'dark'].includes(p.appearance));
@@ -170,7 +171,13 @@ export function migrate(db: Database, readPreview: () => string | Library | null
     if (version < 11) db.execSync(dialogueSchema);
     if (version === 0) {
       const raw = readPreview();
-      const initial = raw === null ? starter() : typeof raw === 'string' ? decodePreview(raw) : raw;
+      // Only brand-new installs get a pending tour. Never infer this from an empty library.
+      const initial: Library =
+        raw === null
+          ? { ...starter(), preferences: { tourPending: true } }
+          : typeof raw === 'string'
+            ? decodePreview(raw)
+            : raw;
       writeRows(db, { memories: [], turns: [] }, initial);
     }
     if (version < 4) db.execSync(recoverOrigins);
